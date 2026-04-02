@@ -97,6 +97,11 @@
         <name>yarn.nodemanager.container-executor.class</name>
         <value>org.apache.hadoop.yarn.server.nodemanager.DefaultContainerExecutor</value>
     </property>
+    <!-- Queue Configuration -->
+    <property>
+        <name>yarn.resourcemanager.scheduler.class</name>
+        <value>org.apache.hadoop.yarn.server.resourcemanager.scheduler.capacity.CapacityScheduler</value>
+    </property>
     <!-- ResourceManager State Store for persistence -->
     <property>
         <name>yarn.resourcemanager.recovery.enabled</name>

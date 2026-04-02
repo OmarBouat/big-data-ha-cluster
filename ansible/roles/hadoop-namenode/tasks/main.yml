@@ -33,6 +33,14 @@
     group: "{{ hadoop_group }}"
     mode: '0644'
 
+- name: Deploy capacity-scheduler.xml
+  template:
+    src: capacity-scheduler.xml.j2
+    dest: "{{ hadoop_install_dir }}/etc/hadoop/capacity-scheduler.xml"
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0644'
+
 - name: Configure workers file
   copy:
     content: |
