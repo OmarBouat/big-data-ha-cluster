@@ -1,0 +1,11 @@
+spark.master                              yarn
+spark.submit.deployMode                   client
+spark.yarn.appMasterEnv.JAVA_HOME         {{ java_home }}
+spark.executorEnv.JAVA_HOME               {{ java_home }}
+spark.yarn.appMasterEnv.HADOOP_CONF_DIR    {{ hadoop_install_dir }}/etc/hadoop
+spark.executorEnv.HADOOP_CONF_DIR         {{ hadoop_install_dir }}/etc/hadoop
+spark.yarn.appMasterEnv.YARN_CONF_DIR      {{ hadoop_install_dir }}/etc/hadoop
+spark.executorEnv.YARN_CONF_DIR           {{ hadoop_install_dir }}/etc/hadoop
+spark.yarn.queue                          default
+spark.driver.extraJavaOptions             -Djava.io.tmpdir={{ spark_install_dir }}/tmp
+spark.executor.extraJavaOptions           -Djava.io.tmpdir={{ spark_install_dir }}/tmp

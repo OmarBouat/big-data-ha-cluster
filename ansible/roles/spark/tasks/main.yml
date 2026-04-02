@@ -1,0 +1,106 @@
+---
+# Spark installation and YARN configuration
+
+- name: Ensure Spark download folder exists
+  file:
+    path: "/vagrant/downloads"
+    state: directory
+    mode: '0755'
+
+- name: Check if Spark is already downloaded in shared folder
+  stat:
+    path: "/vagrant/downloads/spark-{{ spark_version }}-bin-hadoop3.tgz"
+  register: spark_archive
+
+- name: Download Spark to shared folder (only once for all VMs)
+  get_url:
+    url: "{{ spark_download_url }}"
+    dest: "/vagrant/downloads/spark-{{ spark_version }}-bin-hadoop3.tgz"
+    mode: '0644'
+  when: not spark_archive.stat.exists
+  run_once: true
+
+- name: Check if Spark is already extracted
+  stat:
+    path: "/opt/spark-{{ spark_version }}-bin-hadoop3"
+  register: spark_extracted
+
+- name: Extract Spark
+  unarchive:
+    src: "/vagrant/downloads/spark-{{ spark_version }}-bin-hadoop3.tgz"
+    dest: /opt/
+    remote_src: yes
+  when: not spark_extracted.stat.exists
+
+- name: Create Spark symlink
+  file:
+    src: "/opt/spark-{{ spark_version }}-bin-hadoop3"
+    dest: "{{ spark_install_dir }}"
+    state: link
+
+- name: Create Spark runtime directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0755'
+  loop:
+    - "{{ spark_install_dir }}/logs"
+    - "{{ spark_install_dir }}/work"
+    - "{{ spark_install_dir }}/tmp"
+
+- name: Configure Spark environment in hadoop bashrc
+  blockinfile:
+    path: "/home/{{ hadoop_user }}/.bashrc"
+    block: |
+      # Spark Environment Variables
+      export SPARK_HOME={{ spark_install_dir }}
+      export HADOOP_CONF_DIR={{ hadoop_install_dir }}/etc/hadoop
+      export YARN_CONF_DIR={{ hadoop_install_dir }}/etc/hadoop
+      export PATH=$PATH:$SPARK_HOME/bin:$SPARK_HOME/sbin
+      export SPARK_DIST_CLASSPATH=$({{ hadoop_install_dir }}/bin/hadoop classpath)
+    marker: "# {mark} ANSIBLE MANAGED BLOCK - SPARK ENV"
+    create: yes
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+
+- name: Ensure Hadoop login shell sources bashrc
+  copy:
+    dest: "/home/{{ hadoop_user }}/.bash_profile"
+    content: |
+      if [ -f ~/.bashrc ]; then
+        . ~/.bashrc
+      fi
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0644'
+
+- name: Configure system-wide Spark profile
+  copy:
+    dest: /etc/profile.d/spark.sh
+    content: |
+      export SPARK_HOME={{ spark_install_dir }}
+      export HADOOP_CONF_DIR={{ hadoop_install_dir }}/etc/hadoop
+      export YARN_CONF_DIR={{ hadoop_install_dir }}/etc/hadoop
+      export PATH=$PATH:$SPARK_HOME/bin:$SPARK_HOME/sbin
+      export SPARK_DIST_CLASSPATH=$({{ hadoop_install_dir }}/bin/hadoop classpath)
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Configure spark-env.sh
+  template:
+    src: spark-env.sh.j2
+    dest: "{{ spark_install_dir }}/conf/spark-env.sh"
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0644'
+
+- name: Configure spark-defaults.conf
+  template:
+    src: spark-defaults.conf.j2
+    dest: "{{ spark_install_dir }}/conf/spark-defaults.conf"
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0644'

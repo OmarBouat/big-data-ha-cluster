@@ -20,6 +20,8 @@ help:
 	@echo "  make start-zk    - Start ZooKeeper only"
 	@echo "  make start-jn    - Start JournalNodes only"
 	@echo "  make init-ha     - Initialize HA (first time only)"
+	@echo "  make spark-setup - Install and configure Spark on YARN"
+	@echo "  make spark-pi    - Run Spark Pi on YARN"
 
 setup:
 	@echo "Creating VMs and provisioning with Ansible..."
@@ -40,6 +42,10 @@ start-jn:
 init-ha:
 	@echo "Initializing HA cluster..."
 	ansible-playbook -i $(INVENTORY) $(PLAYBOOK_DIR)/initialize-ha.yml --extra-vars="@ansible/group_vars/all.yml"
+
+spark-setup:
+	@echo "Installing and configuring Spark on YARN..."
+	ansible-playbook -i $(INVENTORY) $(PLAYBOOK_DIR)/spark-setup.yml --extra-vars="@ansible/group_vars/all.yml"
 
 start:
 	@echo "Starting Hadoop HA cluster..."
@@ -81,6 +87,11 @@ destroy:
 test:
 	@echo "Running MapReduce Pi test..."
 	@vagrant ssh master1 -c 'sudo su - hadoop -c "hadoop jar /opt/hadoop/share/hadoop/mapreduce/hadoop-mapreduce-examples-*.jar pi 2 100"'
+
+spark-pi:
+	@echo "Running Spark Pi on YARN..."
+	@vagrant ssh master1 -c 'sudo su - hadoop -c "source /home/hadoop/.bashrc && spark-submit --master yarn --deploy-mode client --class org.apache.spark.examples.SparkPi /opt/spark/examples/jars/spark-examples_2.12-3.5.4.jar 10"'
+
 start-all:
 	$(MAKE) start-zk
 	$(MAKE) start-jn

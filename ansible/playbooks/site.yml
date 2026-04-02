@@ -37,6 +37,12 @@
   roles:
     - hadoop-ha
 
+- name: Install and configure Spark on YARN
+  hosts: hadoop_cluster
+  become: yes
+  roles:
+    - spark
+
 - name: Display cluster information
   hosts: localhost
   gather_facts: no

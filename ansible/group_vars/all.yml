@@ -12,6 +12,11 @@ hadoop_user: hadoop
 hadoop_group: hadoop
 hadoop_user_password: hadoop
 
+# Spark configuration
+spark_version: 3.5.4
+spark_download_url: "https://archive.apache.org/dist/spark/spark-{{ spark_version }}/spark-{{ spark_version }}-bin-hadoop3.tgz"
+spark_install_dir: /opt/spark
+
 # ZooKeeper configuration
 zookeeper_version: 3.8.3
 zookeeper_download_url: "https://archive.apache.org/dist/zookeeper/zookeeper-{{ zookeeper_version }}/apache-zookeeper-{{ zookeeper_version }}-bin.tar.gz"
