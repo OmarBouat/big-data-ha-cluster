@@ -1,0 +1,118 @@
+---
+# Initialize Hadoop HA cluster
+
+- name: Format NameNode on master1
+  hosts: master1
+  become: yes
+  tasks:
+    - name: Check if NameNode is already formatted
+      stat:
+        path: "{{ hadoop_install_dir }}/hdfs/namenode/current"
+      register: nn_formatted
+
+    - name: Format NameNode
+      become_user: "{{ hadoop_user }}"
+      shell: |
+        source /home/{{ hadoop_user }}/.bashrc
+        {{ hadoop_install_dir }}/bin/hdfs namenode -format -clusterId {{ cluster_name }} -force
+      args:
+        executable: /bin/bash
+      when: not nn_formatted.stat.exists
+      register: format_result
+
+    - name: Display format result
+      debug:
+        var: format_result.stdout_lines
+      when: format_result is defined
+
+    - name: Check if NameNode is already running
+      become_user: "{{ hadoop_user }}"
+      shell: jps | grep -q NameNode
+      register: nn_running
+      failed_when: false
+      changed_when: false
+
+    - name: Start NameNode on master1
+      become_user: "{{ hadoop_user }}"
+      shell: |
+        source /home/{{ hadoop_user }}/.bashrc
+        {{ hadoop_install_dir }}/bin/hdfs --daemon start namenode
+      args:
+        executable: /bin/bash
+        chdir: "/home/{{ hadoop_user }}"
+      when: nn_running.rc != 0
+
+    - name: Wait for NameNode to start
+      wait_for:
+        port: "{{ dfs_namenode_rpc_port }}"
+        delay: 5
+        timeout: 60
+
+- name: Bootstrap standby NameNode on master2
+  hosts: master2
+  become: yes
+  tasks:
+    - name: Check if standby NameNode is already bootstrapped
+      stat:
+        path: "{{ hadoop_install_dir }}/hdfs/namenode/current"
+      register: standby_bootstrapped
+
+    - name: Bootstrap standby NameNode
+      become_user: "{{ hadoop_user }}"
+      shell: |
+        source /home/{{ hadoop_user }}/.bashrc
+        {{ hadoop_install_dir }}/bin/hdfs namenode -bootstrapStandby -force
+      args:
+        executable: /bin/bash
+      when: not standby_bootstrapped.stat.exists
+      register: bootstrap_result
+
+    - name: Display bootstrap result
+      debug:
+        var: bootstrap_result.stdout_lines
+      when: bootstrap_result is defined
+
+- name: Format ZooKeeper for automatic failover
+  hosts: master1
+  become: yes
+  tasks:
+    - name: Check if ZKFC has already been formatted
+      stat:
+        path: "{{ hadoop_install_dir }}/hdfs/namenode/.zkfc-formatted"
+      register: zkfc_formatted
+
+    - name: Check if ZKFC is already running
+      become_user: "{{ hadoop_user }}"
+      shell: jps | grep -q DFSZKFailoverController
+      register: zkfc_running
+      failed_when: false
+      changed_when: false
+
+    - name: Format ZKFC
+      become_user: "{{ hadoop_user }}"
+      shell: |
+        source /home/{{ hadoop_user }}/.bashrc
+        {{ hadoop_install_dir }}/bin/hdfs zkfc -formatZK -force
+      args:
+        executable: /bin/bash
+        chdir: "/home/{{ hadoop_user }}"
+      register: zkfc_format
+      ignore_errors: yes
+      when: not zkfc_formatted.stat.exists and zkfc_running.rc != 0
+
+    - name: Mark ZKFC as formatted
+      file:
+        path: "{{ hadoop_install_dir }}/hdfs/namenode/.zkfc-formatted"
+        state: touch
+        owner: "{{ hadoop_user }}"
+        group: "{{ hadoop_group }}"
+        mode: '0644'
+      when:
+        - zkfc_format is defined
+        - not (zkfc_format.skipped | default(false))
+        - zkfc_format.rc | default(1) == 0
+
+    - name: Display ZKFC format result
+      debug:
+        var: zkfc_format.stdout_lines
+      when: zkfc_format is defined
