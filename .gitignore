@@ -1,45 +1,37 @@
-# Vagrant
+# Vagrant and local VM state
 .vagrant/
+vagrant/
+
+# Downloaded software and local working data
+downloads/
+work/
+Crime_Data_from_2020_to_2024.csv
+
+# Local credentials and environment
+.secrets/
+.backups/
+.env
+.env.*
+!.env.example
+
+# Generated files and caches
+__pycache__/
+*.py[cod]
+*.class
 *.log
-.vscode/
-
-# Downloads
-downloads/*.tar.gz
-downloads/*.zip
-downloads
-
-# SSH Keys
-*.pub
-*.pem
-*_rsa
-*_rsa.pub
-
-# Ansible
-*.retry
-.ansible/
-
-# IDE
-.vscode/
-.idea/
+*.tmp
 *.swp
 *.swo
 *~
+output.txt
+log_analysis_output/
 
-# OS
+# IDE and operating system files
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
 
-# Temporary files
-tmp/
-temp/
-*.tmp
-
-# Books and large files
-*.epub
-*.pdf
-*.mobi
-
-vagrant/
-scripts/
-
-docs/
+# Ansible local artifacts
+*.retry
+.ansible/

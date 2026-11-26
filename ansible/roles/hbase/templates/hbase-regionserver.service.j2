@@ -1,0 +1,29 @@
+[Unit]
+Description=Apache HBase RegionServer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=forking
+User={{ hadoop_user }}
+Group={{ hadoop_group }}
+RuntimeDirectory=hbase
+RuntimeDirectoryMode=0750
+Environment=JAVA_HOME={{ java_home }}
+Environment=HADOOP_HOME={{ hadoop_install_dir }}
+Environment=HADOOP_CONF_DIR={{ hadoop_install_dir }}/etc/hadoop
+Environment=HBASE_HOME={{ hbase_install_dir }}
+Environment=HBASE_CONF_DIR={{ hbase_install_dir }}/conf
+Environment=HBASE_LOG_DIR=/home/{{ hadoop_user }}/hbase-logs
+Environment=HBASE_PID_DIR=/run/hbase
+Environment=HBASE_IDENT_STRING={{ hadoop_user }}
+PIDFile=/run/hbase/hbase-{{ hadoop_user }}-regionserver.pid
+ExecStart={{ hbase_install_dir }}/bin/hbase-daemon.sh --config {{ hbase_install_dir }}/conf start regionserver
+ExecStop={{ hbase_install_dir }}/bin/hbase-daemon.sh --config {{ hbase_install_dir }}/conf stop regionserver
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

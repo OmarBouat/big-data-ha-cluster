@@ -1,0 +1,188 @@
+---
+- import_playbook: mysql-health.yml
+
+# Read-only checks: never starts, stops, repairs, or formats services.
+- name: Check VM storage and expected Hadoop daemons
+  hosts: all
+  become: yes
+  vars:
+    health_disk_max_used_percent: 90
+    expected_daemons: >-
+      {{ (['NameNode', 'DFSZKFailoverController'] if inventory_hostname in groups['namenodes'] else [])
+       + (['DataNode'] if inventory_hostname in groups['datanodes'] else [])
+       + (['JournalNode'] if inventory_hostname in groups['journalnodes'] else [])
+       + (['ResourceManager'] if inventory_hostname in groups['resourcemanagers'] else [])
+       + (['NodeManager'] if inventory_hostname in groups['nodemanagers'] else [])
+       + (['QuorumPeerMain'] if inventory_hostname in groups['zookeeper'] else [])
+       + (['JobHistoryServer'] if inventory_hostname == 'master1' else []) }}
+  tasks:
+    - name: Measure root filesystem usage on each VM
+      command: python3 -c 'import os; s=os.statvfs("/"); print(round(100 * (1 - s.f_bavail / s.f_blocks), 2))'
+      register: disk_usage
+      changed_when: false
+      tags: [disk]
+
+    - name: Require sufficient free disk space
+      assert:
+        that: disk_usage.stdout | float < health_disk_max_used_percent | float
+        fail_msg: "{{ inventory_hostname }} root disk is {{ disk_usage.stdout }}% used (limit {{ health_disk_max_used_percent }}%)."
+        success_msg: "{{ inventory_hostname }} root disk: {{ disk_usage.stdout }}% used."
+      tags: [disk]
+
+    - name: List Java daemons
+      become_user: "{{ hadoop_user }}"
+      command: "{{ java_home }}/bin/jps"
+      args:
+        chdir: "/home/{{ hadoop_user }}"
+      register: java_daemons
+      changed_when: false
+
+    - name: Require each configured daemon
+      assert:
+        that: java_daemons.stdout_lines | select('match', '^[0-9]+ ' ~ item ~ '$') | list | length == 1
+        fail_msg: "{{ item }} is missing or duplicated on {{ inventory_hostname }}."
+        quiet: true
+      loop: "{{ expected_daemons }}"
+
+- name: Check ZooKeeper members and quorum
+  hosts: zookeeper
+  become: yes
+  tasks:
+    - name: Query ZooKeeper role
+      become_user: "{{ hadoop_user }}"
+      command: "timeout 15 {{ zookeeper_install_dir }}/bin/zkServer.sh status"
+      register: health_zk
+      changed_when: false
+
+    - name: Require one leader and all remaining members as followers
+      run_once: true
+      vars:
+        roles: "{{ groups['zookeeper'] | map('extract', hostvars, 'health_zk') | map(attribute='stdout') | list }}"
+      assert:
+        that:
+          - roles | select('search', 'Mode:\s*leader') | list | length == 1
+          - roles | select('search', 'Mode:\s*follower') | list | length == (groups['zookeeper'] | length - 1)
+        success_msg: ZooKeeper quorum has one leader and all expected followers.
+
+- name: Check HDFS and YARN health
+  hosts: master1
+  become: yes
+  become_user: "{{ hadoop_user }}"
+  tasks:
+    - name: Query both NameNode states
+      command: "timeout 20 {{ hadoop_install_dir }}/bin/hdfs haadmin -getServiceState {{ item }}"
+      loop: [nn1, nn2]
+      register: health_nn
+      changed_when: false
+
+    - name: Query both ResourceManager states
+      command: "timeout 20 {{ hadoop_install_dir }}/bin/yarn rmadmin -getServiceState {{ item }}"
+      loop: [rm1, rm2]
+      register: health_rm
+      changed_when: false
+
+    - name: Require active and standby in each HA pair
+      assert:
+        that:
+          - health_nn.results | map(attribute='stdout') | map('trim') | sort | list == ['active', 'standby']
+          - health_rm.results | map(attribute='stdout') | map('trim') | sort | list == ['active', 'standby']
+        success_msg: HDFS and YARN each have one active and one standby master.
+
+    - name: Query HDFS storage health
+      command: "timeout 25 {{ hadoop_install_dir }}/bin/hdfs dfsadmin -report"
+      register: health_hdfs
+      changed_when: false
+
+    - name: Require all DataNodes live with healthy block replication
+      assert:
+        that:
+          - "('Live datanodes (' ~ (groups['datanodes'] | length | string) ~ '):') in health_hdfs.stdout"
+          - health_hdfs.stdout is search('(?m)^\s*Missing blocks:\s*0\s*$')
+          - health_hdfs.stdout is search('(?m)^\s*Blocks with corrupt replicas:\s*0\s*$')
+          - health_hdfs.stdout is search('(?m)^\s*Under replicated blocks:\s*0\s*$')
+        fail_msg: "HDFS is degraded. {{ health_hdfs.stdout | regex_findall('(?m)^\\s*(?:Under replicated blocks|Blocks with corrupt replicas|Missing blocks):[^\\n]*') | join('; ') }}. Run make status for the full report."
+        success_msg: All expected DataNodes are live with no under-replicated, missing, or corrupt blocks.
+
+    - name: Check safe mode on both NameNodes
+      command: "timeout 20 {{ hadoop_install_dir }}/bin/hdfs dfsadmin -safemode get"
+      register: health_safemode
+      changed_when: false
+
+    - name: Require both NameNodes out of safe mode
+      assert:
+        that:
+          - health_safemode.stdout | regex_findall('Safe mode is OFF') | length == 2
+          - "'Safe mode is ON' not in health_safemode.stdout"
+
+    - name: Query running YARN workers
+      command: "timeout 20 {{ hadoop_install_dir }}/bin/yarn node -list -states RUNNING"
+      register: health_yarn
+      changed_when: false
+
+    - name: Require all expected YARN workers
+      assert:
+        that:
+          - "('Total Nodes:' ~ (groups['nodemanagers'] | length | string)) in health_yarn.stdout"
+        success_msg: All expected YARN workers are RUNNING.
+
+    - name: Check Job History endpoint
+      wait_for:
+        host: "{{ master1_ip }}"
+        port: "{{ mapreduce_jobhistory_webapp_port }}"
+        timeout: 5
+
+- name: Check shared MySQL and each Hive server
+  hosts: hive
+  become: yes
+  become_user: "{{ hadoop_user }}"
+  tasks:
+    - name: Check Metastore endpoint on each master
+      wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ hive_metastore_port }}"
+        timeout: 5
+
+    - name: Verify MySQL authentication and Hive schema from each master
+      command: "timeout 30 {{ hive_install_dir }}/bin/schematool -dbType mysql -info"
+      args:
+        chdir: "/home/{{ hadoop_user }}"
+      changed_when: false
+
+    - name: Execute read-only SQL on each HiveServer2
+      command:
+        argv:
+          - timeout
+          - '45'
+          - "{{ hive_install_dir }}/bin/beeline"
+          - --silent=true
+          - -u
+          - "jdbc:hive2://{{ ansible_host }}:{{ hive_server2_port }}/default"
+          - -n
+          - "{{ hadoop_user }}"
+          - -e
+          - SHOW DATABASES; SELECT 1;
+      args:
+        chdir: "/home/{{ hadoop_user }}"
+      changed_when: false
+
+- name: Check Hive ZooKeeper discovery
+  hosts: master1
+  become: yes
+  become_user: "{{ hadoop_user }}"
+  tasks:
+    - name: Execute SQL through the HA JDBC endpoint
+      command:
+        argv:
+          - timeout
+          - '45'
+          - "{{ hive_install_dir }}/bin/beeline"
+          - --silent=true
+          - -u
+          - "jdbc:hive2://{{ zookeeper_quorum }}/;serviceDiscoveryMode=zooKeeper;zooKeeperNamespace={{ hive_zookeeper_namespace }}"
+          - -n
+          - "{{ hadoop_user }}"
+          - -e
+          - SELECT 1;
+      args:
+        chdir: "/home/{{ hadoop_user }}"
+      changed_when: false

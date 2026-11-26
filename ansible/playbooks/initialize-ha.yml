@@ -14,7 +14,7 @@
       become_user: "{{ hadoop_user }}"
       shell: |
         source /home/{{ hadoop_user }}/.bashrc
-        {{ hadoop_install_dir }}/bin/hdfs namenode -format -clusterId {{ cluster_name }} -force
+        {{ hadoop_install_dir }}/bin/hdfs namenode -format -clusterId {{ cluster_name }} -nonInteractive
       args:
         executable: /bin/bash
       when: not nn_formatted.stat.exists
@@ -61,7 +61,7 @@
       become_user: "{{ hadoop_user }}"
       shell: |
         source /home/{{ hadoop_user }}/.bashrc
-        {{ hadoop_install_dir }}/bin/hdfs namenode -bootstrapStandby -force
+        {{ hadoop_install_dir }}/bin/hdfs namenode -bootstrapStandby -nonInteractive
       args:
         executable: /bin/bash
       when: not standby_bootstrapped.stat.exists
@@ -72,47 +72,13 @@
         var: bootstrap_result.stdout_lines
       when: bootstrap_result is defined
 
-- name: Format ZooKeeper for automatic failover
+# This refuses to overwrite an existing znode. Never call it during routine startup.
+- name: Initialize ZooKeeper for automatic failover
   hosts: master1
   become: yes
   tasks:
-    - name: Check if ZKFC has already been formatted
-      stat:
-        path: "{{ hadoop_install_dir }}/hdfs/namenode/.zkfc-formatted"
-      register: zkfc_formatted
-
-    - name: Check if ZKFC is already running
+    - name: Create HA coordination state without overwriting existing state
       become_user: "{{ hadoop_user }}"
-      shell: jps | grep -q DFSZKFailoverController
-      register: zkfc_running
-      failed_when: false
-      changed_when: false
-
-    - name: Format ZKFC
-      become_user: "{{ hadoop_user }}"
-      shell: |
-        source /home/{{ hadoop_user }}/.bashrc
-        {{ hadoop_install_dir }}/bin/hdfs zkfc -formatZK -force
+      command: "{{ hadoop_install_dir }}/bin/hdfs zkfc -formatZK -nonInteractive"
       args:
-        executable: /bin/bash
         chdir: "/home/{{ hadoop_user }}"
-      register: zkfc_format
-      ignore_errors: yes
-      when: not zkfc_formatted.stat.exists and zkfc_running.rc != 0
-
-    - name: Mark ZKFC as formatted
-      file:
-        path: "{{ hadoop_install_dir }}/hdfs/namenode/.zkfc-formatted"
-        state: touch
-        owner: "{{ hadoop_user }}"
-        group: "{{ hadoop_group }}"
-        mode: '0644'
-      when:
-        - zkfc_format is defined
-        - not (zkfc_format.skipped | default(false))
-        - zkfc_format.rc | default(1) == 0
-
-    - name: Display ZKFC format result
-      debug:
-        var: zkfc_format.stdout_lines
-      when: zkfc_format is defined

@@ -17,6 +17,19 @@
       - rsync
     state: present
 
+- name: Remove stale hostname mapping from /etc/hosts
+  lineinfile:
+    path: /etc/hosts
+    regexp: '^.*\s{{ inventory_hostname }}(\s.*)?$'
+    state: absent
+
+- name: Ensure hostname maps to host-only IP
+  lineinfile:
+    path: /etc/hosts
+    line: '{{ ansible_host }} {{ inventory_hostname }}'
+    insertafter: '^127\.0\.0\.1\s+localhost'
+    create: yes
+
 - name: Set JAVA_HOME in /etc/environment
   lineinfile:
     path: /etc/environment

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+export JAVA_HOME={{ java_home }}
+export HADOOP_HOME={{ hadoop_install_dir }}
+export HADOOP_CONF_DIR={{ hadoop_install_dir }}/etc/hadoop
+export HBASE_CLASSPATH={{ hadoop_install_dir }}/etc/hadoop
+export HBASE_MANAGES_ZK=false
+export HBASE_IDENT_STRING={{ hadoop_user }}
+export HBASE_LOG_DIR=/home/{{ hadoop_user }}/hbase-logs
+export HBASE_PID_DIR=/run/hbase
+{% if inventory_hostname in groups['hbase_masters'] %}
+export HBASE_HEAPSIZE={{ hbase_master_heap_mb }}
+{% else %}
+export HBASE_HEAPSIZE={{ hbase_regionserver_heap_mb }}
+{% endif %}

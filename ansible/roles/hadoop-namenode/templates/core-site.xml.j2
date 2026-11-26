@@ -13,4 +13,13 @@
         <name>ha.zookeeper.quorum</name>
         <value>{{ zookeeper_quorum }}</value>
     </property>
+    <!-- Hive runs as hadoop on the two masters. Limit proxy sessions to that user. -->
+    <property>
+        <name>hadoop.proxyuser.{{ hadoop_user }}.hosts</name>
+        <value>{{ master1_ip }},{{ master2_ip }}</value>
+    </property>
+    <property>
+        <name>hadoop.proxyuser.{{ hadoop_user }}.users</name>
+        <value>{{ hadoop_user }}</value>
+    </property>
 </configuration>

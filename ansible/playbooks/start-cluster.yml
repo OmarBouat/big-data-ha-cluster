@@ -8,7 +8,7 @@
   tasks:
     - name: Check if NameNode is running
       become_user: "{{ hadoop_user }}"
-      shell: jps | grep -q NameNode
+      shell: jps | grep -qE "^[0-9]+ NameNode$"
       register: nn_running
       failed_when: false
       changed_when: false
@@ -43,6 +43,7 @@
         {{ hadoop_install_dir }}/bin/hdfs --daemon start zkfc
       args:
         executable: /bin/bash
+        chdir: "/home/{{ hadoop_user }}"
       when: zkfc_running.rc != 0
       register: zkfc_start
       failed_when: zkfc_start.rc != 0 and 'Cannot set priority' not in zkfc_start.stderr
@@ -51,7 +52,7 @@
       become_user: "{{ hadoop_user }}"
       shell: jps | grep DFSZKFailoverController
       register: zkfc_status
-      failed_when: false
+      failed_when: zkfc_status.rc != 0
       changed_when: false
       retries: 10
       delay: 2
@@ -98,7 +99,6 @@
       become_user: "{{ hadoop_user }}"
       shell: "jps | grep DataNode"
       register: dn_status
-      ignore_errors: yes
 
     - name: Display DataNode status
       debug:
@@ -126,7 +126,6 @@
         chdir: "/home/{{ hadoop_user }}"
       when: rm_running.rc != 0
       register: rm_start
-      ignore_errors: yes
 
     - name: Wait for ResourceManager to initialize
       pause:
@@ -137,8 +136,10 @@
       become_user: "{{ hadoop_user }}"
       shell: jps | grep ResourceManager
       register: rm_verify
-      failed_when: false
       changed_when: false
+      retries: 10
+      delay: 2
+      until: rm_verify.rc == 0
 
     - name: Display ResourceManager process status
       debug:
@@ -206,7 +207,6 @@
       become_user: "{{ hadoop_user }}"
       shell: "jps | grep NodeManager"
       register: nm_status
-      ignore_errors: yes
 
     - name: Display NodeManager status
       debug:
@@ -220,13 +220,14 @@
       become_user: "{{ hadoop_user }}"
       shell: |
         source /home/{{ hadoop_user }}/.bashrc
+        set -e
+        timeout 90 {{ hadoop_install_dir }}/bin/hdfs dfsadmin -safemode wait
         {{ hadoop_install_dir }}/bin/hdfs dfs -mkdir -p {{ mapreduce_jobhistory_intermediate_done_dir }}
         {{ hadoop_install_dir }}/bin/hdfs dfs -mkdir -p {{ mapreduce_jobhistory_done_dir }}
-        {{ hadoop_install_dir }}/bin/hdfs dfs -chmod -R 1777 /tmp
+        {{ hadoop_install_dir }}/bin/hdfs dfs -chmod 1777 /tmp
         {{ hadoop_install_dir }}/bin/hdfs dfs -chown -R {{ hadoop_user }}:{{ hadoop_group }} /tmp/mr-history
       args:
         executable: /bin/bash
-      ignore_errors: yes
 
     - name: Check if Job History Server is running
       become_user: "{{ hadoop_user }}"
@@ -249,7 +250,6 @@
       become_user: "{{ hadoop_user }}"
       shell: "jps | grep JobHistoryServer"
       register: jhs_status
-      ignore_errors: yes
       retries: 10
       delay: 2
       until: jhs_status.rc == 0
@@ -266,25 +266,34 @@
       become_user: "{{ hadoop_user }}"
       shell: |
         source /home/{{ hadoop_user }}/.bashrc
+        set -e
         echo "HDFS NameNode Status:"
-        {{ hadoop_install_dir }}/bin/hdfs haadmin -getServiceState nn1 2>/dev/null || echo "nn1: unavailable"
-        {{ hadoop_install_dir }}/bin/hdfs haadmin -getServiceState nn2 2>/dev/null || echo "nn2: unavailable"
+        {{ hadoop_install_dir }}/bin/hdfs haadmin -getServiceState nn1
+        {{ hadoop_install_dir }}/bin/hdfs haadmin -getServiceState nn2
       args:
         executable: /bin/bash
       register: hdfs_status
-      ignore_errors: yes
 
     - name: Check YARN HA status
       become_user: "{{ hadoop_user }}"
       shell: |
         source /home/{{ hadoop_user }}/.bashrc
+        set -e
         echo "YARN ResourceManager Status:"
-        {{ hadoop_install_dir }}/bin/yarn rmadmin -getServiceState rm1 2>/dev/null || echo "rm1: unavailable"
-        {{ hadoop_install_dir }}/bin/yarn rmadmin -getServiceState rm2 2>/dev/null || echo "rm2: unavailable"
+        {{ hadoop_install_dir }}/bin/yarn rmadmin -getServiceState rm1
+        {{ hadoop_install_dir }}/bin/yarn rmadmin -getServiceState rm2
       args:
         executable: /bin/bash
       register: yarn_status
-      ignore_errors: yes
+
+    - name: Require one active and one standby for HDFS and YARN
+      assert:
+        that:
+          - hdfs_status.stdout_lines | select('equalto', 'active') | list | length == 1
+          - hdfs_status.stdout_lines | select('equalto', 'standby') | list | length == 1
+          - yarn_status.stdout_lines | select('equalto', 'active') | list | length == 1
+          - yarn_status.stdout_lines | select('equalto', 'standby') | list | length == 1
+        fail_msg: "HA startup is incomplete; inspect the NameNode, ZKFC, and ResourceManager logs."
 
     - name: Display cluster status
       debug:

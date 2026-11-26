@@ -1,0 +1,27 @@
+---
+# Hive Setup Playbook
+# This playbook installs and configures Apache Hive on the Hadoop cluster
+
+- name: Install and configure Apache Hive
+  hosts: namenodes
+  become: yes
+  roles:
+    - hive
+
+- name: Create HDFS directories for Hive on all nodes
+  hosts: hadoop_cluster
+  become: yes
+  tasks:
+    - name: Ensure HDFS directories exist
+      shell: |
+        source /etc/profile.d/hive.sh 2>/dev/null || true
+        export HADOOP_HOME={{ hadoop_install_dir }}
+        export HIVE_HOME={{ hive_install_dir }}
+        $HADOOP_HOME/bin/hdfs dfs -mkdir -p /tmp
+        $HADOOP_HOME/bin/hdfs dfs -chmod g+w /tmp
+        $HADOOP_HOME/bin/hdfs dfs -mkdir -p {{ hive_warehouse_dir }}
+        $HADOOP_HOME/bin/hdfs dfs -chmod g+w {{ hive_warehouse_dir }}
+      become_user: "{{ hadoop_user }}"
+      ignore_errors: yes
+
+- import_playbook: hive-ha-config.yml

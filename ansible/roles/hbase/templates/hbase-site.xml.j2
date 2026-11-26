@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<?xml-stylesheet type="text/xsl" href="configuration.xsl"?>
+<configuration>
+  <property>
+    <name>hbase.rootdir</name>
+    <value>{{ hbase_rootdir }}</value>
+  </property>
+  <property>
+    <name>hbase.cluster.distributed</name>
+    <value>true</value>
+  </property>
+  <property>
+    <name>hbase.zookeeper.quorum</name>
+    <value>{{ groups['zookeeper'] | map('extract', hostvars, 'ansible_host') | join(',') }}</value>
+  </property>
+  <property>
+    <name>hbase.zookeeper.property.clientPort</name>
+    <value>{{ zookeeper_client_port }}</value>
+  </property>
+  <property>
+    <name>zookeeper.znode.parent</name>
+    <value>{{ hbase_znode_parent }}</value>
+  </property>
+  <property>
+    <name>hbase.master.port</name>
+    <value>{{ hbase_master_rpc_port }}</value>
+  </property>
+  <property>
+    <name>hbase.master.info.port</name>
+    <value>{{ hbase_master_info_port }}</value>
+  </property>
+  <property>
+    <name>hbase.regionserver.port</name>
+    <value>{{ hbase_regionserver_rpc_port }}</value>
+  </property>
+  <property>
+    <name>hbase.regionserver.info.port</name>
+    <value>{{ hbase_regionserver_info_port }}</value>
+  </property>
+</configuration>

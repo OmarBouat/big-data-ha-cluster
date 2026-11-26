@@ -8,6 +8,7 @@
     owner: "{{ hadoop_user }}"
     group: "{{ hadoop_group }}"
     mode: '0644'
+  notify: Refresh NameNode proxy users
 
 - name: Deploy hdfs-site.xml for NameNode
   template:

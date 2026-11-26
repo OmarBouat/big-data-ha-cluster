@@ -1,0 +1,154 @@
+---
+# Hive Installation Tasks
+
+# Download Hive
+- name: Download Apache Hive
+  get_url:
+    url: "{{ hive_download_url }}"
+    dest: "/tmp/apache-hive-{{ hive_version }}-bin.tar.gz"
+    mode: '0644'
+  become: yes
+  become_user: root
+
+# Extract Hive
+- name: Extract Hive archive
+  unarchive:
+    src: "/tmp/apache-hive-{{ hive_version }}-bin.tar.gz"
+    dest: "/opt"
+    remote_src: yes
+    creates: "/opt/apache-hive-{{ hive_version }}-bin"
+  become: yes
+  become_user: root
+
+# Create symlink to stable install path
+- name: Create Hive symlink to {{ hive_install_dir }}
+  file:
+    src: "/opt/apache-hive-{{ hive_version }}-bin"
+    dest: "{{ hive_install_dir }}"
+    state: link
+  become: yes
+  become_user: root
+
+# Set Hive Home directory
+- name: Set HIVE_HOME environment variable
+  lineinfile:
+    path: /etc/profile.d/hive.sh
+    line: 'export HIVE_HOME={{ hive_install_dir }}'
+    create: yes
+    mode: '0644'
+  become: yes
+  become_user: root
+
+- name: Add Hive bin to PATH
+  lineinfile:
+    path: /etc/profile.d/hive.sh
+    line: 'export PATH=$HIVE_HOME/bin:$PATH'
+    create: yes
+    mode: '0644'
+  become: yes
+  become_user: root
+
+# Create Hive data directory
+- name: Create Hive data directory
+  file:
+    path: "{{ hive_data_dir }}"
+    state: directory
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0755'
+  become: yes
+  become_user: root
+
+# Create Hive metastore DB directory
+- name: Create Hive metastore DB directory
+  file:
+    path: "{{ hive_metastore_db_dir }}"
+    state: directory
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0755'
+  become: yes
+  become_user: root
+
+# Create hive-site.xml configuration
+- name: Create hive-site.xml
+  template:
+    src: hive-site.xml.j2
+    dest: "{{ hive_install_dir }}/conf/hive-site.xml"
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0640'
+    backup: yes
+  no_log: true
+  become: yes
+  become_user: root
+
+# Create hive-env.sh configuration
+- name: Create hive-env.sh
+  template:
+    src: hive-env.sh.j2
+    dest: "{{ hive_install_dir }}/conf/hive-env.sh"
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0755'
+  become: yes
+  become_user: root
+
+# Create hive-log4j.properties configuration
+- name: Create hive-log4j.properties
+  template:
+    src: hive-log4j.properties.j2
+    dest: "{{ hive_install_dir }}/conf/hive-log4j.properties"
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0644'
+  become: yes
+  become_user: root
+
+# Set HADOOP_HOME in hive-env.sh
+- name: Set HADOOP_HOME in hive-env.sh
+  lineinfile:
+    path: "{{ hive_install_dir }}/conf/hive-env.sh"
+    line: 'export HADOOP_HOME={{ hadoop_install_dir }}'
+    create: yes
+    mode: '0755'
+  become: yes
+  become_user: root
+
+# Create HDFS directories for Hive
+- name: Create /tmp directory in HDFS
+  shell: "{{ hadoop_install_dir }}/bin/hdfs dfs -mkdir -p /tmp"
+  become: yes
+  become_user: "{{ hadoop_user }}"
+  ignore_errors: yes
+
+- name: Set permissions on /tmp in HDFS
+  shell: "{{ hadoop_install_dir }}/bin/hdfs dfs -chmod g+w /tmp"
+  become: yes
+  become_user: "{{ hadoop_user }}"
+  ignore_errors: yes
+
+- name: Create Hive warehouse directory in HDFS
+  shell: "{{ hadoop_install_dir }}/bin/hdfs dfs -mkdir -p {{ hive_warehouse_dir }}"
+  become: yes
+  become_user: "{{ hadoop_user }}"
+  ignore_errors: yes
+
+- name: Set permissions on Hive warehouse directory in HDFS
+  shell: "{{ hadoop_install_dir }}/bin/hdfs dfs -chmod g+w {{ hive_warehouse_dir }}"
+  become: yes
+  become_user: "{{ hadoop_user }}"
+  ignore_errors: yes
+
+# Schema initialization is an explicit, one-time operation against shared MySQL.
+- name: Verify existing MySQL metastore schema
+  command: "{{ hive_install_dir }}/bin/schematool -dbType mysql -info"
+  args:
+    chdir: "/home/{{ hadoop_user }}"
+  become: yes
+  become_user: "{{ hadoop_user }}"
+  environment:
+    HIVE_HOME: "{{ hive_install_dir }}"
+    HADOOP_HOME: "{{ hadoop_install_dir }}"
+    JAVA_HOME: "{{ java_home }}"
+  changed_when: false

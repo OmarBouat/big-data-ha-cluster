@@ -30,10 +30,11 @@ EOF
     nn1.vm.network "forwarded_port", guest: 8088, host: 8088   # ResourceManager UI
     nn1.vm.network "forwarded_port", guest: 19888, host: 19888 # JobHistory UI
     nn1.vm.network "forwarded_port", guest: 2181, host: 2181   # ZooKeeper
+    nn1.vm.network "forwarded_port", guest: 8888, host: 8888   # JupyterLab
     
     nn1.vm.provider "virtualbox" do |vb|
       vb.name = "master1"
-      vb.memory = "2048"
+      vb.memory = "4096"
       vb.cpus = 2
     end
     
@@ -51,7 +52,7 @@ EOF
     
     nn2.vm.provider "virtualbox" do |vb|
       vb.name = "master2"
-      vb.memory = "2048"
+      vb.memory = "4096"
       vb.cpus = 2
     end
     
@@ -65,7 +66,7 @@ EOF
     
     dn1.vm.provider "virtualbox" do |vb|
       vb.name = "datanode1"
-      vb.memory = "2048"
+      vb.memory = "4096"
       vb.cpus = 1
     end
     
@@ -79,7 +80,7 @@ EOF
     
     dn2.vm.provider "virtualbox" do |vb|
       vb.name = "datanode2"
-      vb.memory = "2048"
+      vb.memory = "4096"
       vb.cpus = 1
     end
     

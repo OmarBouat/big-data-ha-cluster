@@ -1,0 +1,61 @@
+---
+- name: Configure local MySQL Router on each Hive master
+  hosts: hive
+  become: yes
+  any_errors_fatal: true
+  tasks:
+    - name: Create restricted Router group
+      group:
+        name: mysqlrouter
+        system: yes
+    - name: Create restricted Router user
+      user:
+        name: mysqlrouter
+        group: mysqlrouter
+        home: /var/lib/hive-mysqlrouter
+        shell: /usr/sbin/nologin
+        system: yes
+        create_home: no
+    - name: Create Router directory
+      file:
+        path: /var/lib/hive-mysqlrouter
+        state: directory
+        owner: mysqlrouter
+        group: mysqlrouter
+        mode: '0750'
+    - name: Bootstrap Router keyring and cluster routing
+      command: python3 /vagrant/scripts/mysql_router_bootstrap.py
+      args:
+        creates: /var/lib/hive-mysqlrouter/mysqlrouter.conf
+    - name: Install Router systemd unit
+      copy:
+        dest: /etc/systemd/system/hive-mysqlrouter.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=MySQL Router for Hive metadata HA
+          After=network-online.target mysql.service
+          Wants=network-online.target
+
+          [Service]
+          Type=simple
+          User=mysqlrouter
+          Group=mysqlrouter
+          ExecStart=/usr/bin/mysqlrouter -c /var/lib/hive-mysqlrouter/mysqlrouter.conf
+          Restart=on-failure
+          RestartSec=3
+          LimitNOFILE=65536
+
+          [Install]
+          WantedBy=multi-user.target
+    - name: Enable and start Router
+      systemd:
+        name: hive-mysqlrouter
+        daemon_reload: yes
+        enabled: yes
+        state: started
+    - name: Wait for local read-write routing
+      wait_for:
+        host: 127.0.0.1
+        port: 6446
+        timeout: 30

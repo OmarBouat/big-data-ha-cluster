@@ -104,3 +104,11 @@
     owner: "{{ hadoop_user }}"
     group: "{{ hadoop_group }}"
     mode: '0644'
+
+- name: Install JupyterLab launcher for Spark
+  template:
+    src: jupyterlab-start.sh.j2
+    dest: "/home/{{ hadoop_user }}/start-jupyterlab.sh"
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0755'

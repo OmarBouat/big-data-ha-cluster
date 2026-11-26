@@ -1,0 +1,19 @@
+---
+- name: Stop RegionServers before Masters
+  hosts: hbase_regionservers
+  become: yes
+  tasks:
+    - name: Stop HBase RegionServer
+      systemd:
+        name: hbase-regionserver
+        state: stopped
+
+- name: Stop HBase Masters
+  hosts: hbase_masters
+  become: yes
+  serial: 1
+  tasks:
+    - name: Stop HBase Master
+      systemd:
+        name: hbase-master
+        state: stopped

@@ -1,0 +1,80 @@
+---
+- import_playbook: mysql-start.yml
+
+- name: Check dependencies and start Hive Metastores
+  any_errors_fatal: true
+  hosts: hive
+  become: yes
+  tasks:
+    - name: Wait for shared MySQL endpoint
+      wait_for:
+        host: "{{ hive_mysql_host }}"
+        port: "{{ hive_mysql_port }}"
+        timeout: 30
+
+    - name: Verify existing MySQL schema (never initialize on startup)
+      become_user: "{{ hadoop_user }}"
+      command: "{{ hive_install_dir }}/bin/schematool -dbType mysql -info"
+      args:
+        chdir: "/home/{{ hadoop_user }}"
+      changed_when: false
+
+    - name: Wait for HDFS to leave safe mode
+      become_user: "{{ hadoop_user }}"
+      command: "timeout 90 {{ hadoop_install_dir }}/bin/hdfs dfsadmin -safemode wait"
+      args:
+        chdir: "/home/{{ hadoop_user }}"
+      changed_when: false
+
+    - name: Create Hive log directory
+      file:
+        path: "{{ hive_log_dir }}"
+        state: directory
+        owner: "{{ hadoop_user }}"
+        group: "{{ hadoop_group }}"
+        mode: '0750'
+
+    - name: Start supervised Metastore
+      service:
+        name: hive-metastore
+        state: started
+
+    - name: Wait for Metastore endpoint
+      wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ hive_metastore_port }}"
+        timeout: 60
+
+- name: Start HiveServer2 after both Metastores are ready
+  any_errors_fatal: true
+  hosts: hive
+  become: yes
+  tasks:
+    - name: Start supervised HiveServer2
+      service:
+        name: hive-server2
+        state: started
+
+    - name: Wait for HiveServer2 endpoint
+      wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ hive_server2_port }}"
+        timeout: 90
+
+    - name: Verify SQL on each HiveServer2
+      become_user: "{{ hadoop_user }}"
+      command:
+        argv:
+          - timeout
+          - '45'
+          - "{{ hive_install_dir }}/bin/beeline"
+          - --silent=true
+          - -u
+          - "jdbc:hive2://{{ ansible_host }}:{{ hive_server2_port }}/default"
+          - -n
+          - "{{ hadoop_user }}"
+          - -e
+          - SELECT 1;
+      args:
+        chdir: "/home/{{ hadoop_user }}"
+      changed_when: false

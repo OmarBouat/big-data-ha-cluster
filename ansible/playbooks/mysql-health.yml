@@ -1,0 +1,40 @@
+---
+- name: Verify MySQL replication membership on every node
+  hosts: mysql_nodes
+  become: yes
+  tasks:
+    - name: Query live membership
+      command:
+        argv:
+          - mysql
+          - --batch
+          - --raw
+          - --skip-column-names
+          - -e
+          - "SELECT JSON_OBJECT('online',SUM(MEMBER_STATE='ONLINE'),'primaries',SUM(MEMBER_STATE='ONLINE' AND MEMBER_ROLE='PRIMARY'),'members',COUNT(*)) FROM performance_schema.replication_group_members;"
+      register: mysql_members
+      changed_when: false
+    - name: Require all database members online with one primary
+      vars:
+        membership: "{{ mysql_members.stdout | from_json }}"
+      assert:
+        that:
+          - membership.online | int == groups['mysql_nodes'] | length
+          - membership.members | int == groups['mysql_nodes'] | length
+          - membership.primaries | int == 1
+        success_msg: "{{ inventory_hostname }} sees all MySQL members ONLINE with one primary."
+        fail_msg: "MySQL replication is degraded: {{ mysql_members.stdout }}"
+
+- name: Verify both local Routers reach a writable primary
+  hosts: hive
+  become: yes
+  become_user: "{{ hadoop_user }}"
+  tasks:
+    - name: Authenticate through Hive endpoint and read metadata version
+      command: python3 /vagrant/scripts/mysql_router_probe.py
+      args:
+        chdir: "/home/{{ hadoop_user }}"
+      register: router_health
+      changed_when: false
+    - debug:
+        var: router_health.stdout

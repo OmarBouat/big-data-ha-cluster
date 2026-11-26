@@ -1,0 +1,52 @@
+---
+- import_playbook: mysql-health.yml
+
+- name: Check Hadoop and MySQL status
+  hosts: master1
+  become: yes
+  tasks:
+    - name: Check HDFS and YARN HA and worker health
+      become_user: "{{ hadoop_user }}"
+      shell: |
+        set -e
+        {{ hadoop_install_dir }}/bin/hdfs haadmin -getServiceState nn1
+        {{ hadoop_install_dir }}/bin/hdfs haadmin -getServiceState nn2
+        {{ hadoop_install_dir }}/bin/hdfs dfsadmin -report
+        {{ hadoop_install_dir }}/bin/yarn rmadmin -getServiceState rm1
+        {{ hadoop_install_dir }}/bin/yarn rmadmin -getServiceState rm2
+        {{ hadoop_install_dir }}/bin/yarn node -list
+      args:
+        executable: /bin/bash
+        chdir: "/home/{{ hadoop_user }}"
+      register: hadoop_status
+      changed_when: false
+
+    - name: Display Hadoop status
+      debug:
+        var: hadoop_status.stdout_lines
+
+- name: Check ZooKeeper quorum members
+  hosts: zookeeper
+  become: yes
+  tasks:
+    - name: Check ZooKeeper role
+      become_user: "{{ hadoop_user }}"
+      command: "{{ zookeeper_install_dir }}/bin/zkServer.sh status"
+      changed_when: false
+      register: zk_status
+    - debug:
+        var: zk_status.stdout_lines
+
+- name: Check both Hive endpoints
+  hosts: hive
+  tasks:
+    - name: Check Metastore
+      wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ hive_metastore_port }}"
+        timeout: 5
+    - name: Check HiveServer2
+      wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ hive_server2_port }}"
+        timeout: 5

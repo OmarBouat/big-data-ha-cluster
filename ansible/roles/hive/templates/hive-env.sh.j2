@@ -1,0 +1,18 @@
+#!/bin/bash
+# Hive Environment Configuration
+
+# Set Hadoop and Java locations
+export HADOOP_HOME={{ hadoop_install_dir }}
+export HADOOP_CONF_DIR={{ hadoop_install_dir }}/etc/hadoop
+export JAVA_HOME={{ java_home }}
+
+# Set Hive locations
+export HIVE_HOME={{ hive_install_dir }}
+export HIVE_CONF_DIR={{ hive_install_dir }}/conf
+export HIVE_AUX_JARS_PATH={{ hive_install_dir }}/lib
+
+# Set PATH to include Hive and Hadoop binaries
+export PATH=$HIVE_HOME/bin:$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$PATH
+
+# Set classpath
+export CLASSPATH=$HADOOP_CONF_DIR:$HIVE_CONF_DIR:${CLASSPATH}

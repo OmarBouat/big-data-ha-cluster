@@ -10,12 +10,17 @@ hadoop_download_url: "https://archive.apache.org/dist/hadoop/common/hadoop-{{ ha
 hadoop_install_dir: /opt/hadoop
 hadoop_user: hadoop
 hadoop_group: hadoop
-hadoop_user_password: hadoop
+hadoop_user_password: "{{ lookup('env', 'HADOOP_USER_PASSWORD') | default(undef(), true) }}"
 
 # Spark configuration
 spark_version: 3.5.4
 spark_download_url: "https://archive.apache.org/dist/spark/spark-{{ spark_version }}/spark-{{ spark_version }}-bin-hadoop3.tgz"
 spark_install_dir: /opt/spark
+
+# JupyterLab configuration
+jupyterlab_port: 8888
+jupyterlab_root_dir: /home/hadoop
+jupyterlab_venv_dir: /home/hadoop/jupyterlab-venv
 
 # ZooKeeper configuration
 zookeeper_version: 3.8.3
@@ -76,3 +81,41 @@ mapreduce_jobhistory_address_port: 10020
 mapreduce_jobhistory_webapp_port: 19888
 mapreduce_jobhistory_intermediate_done_dir: /tmp/mr-history/tmp
 mapreduce_jobhistory_done_dir: /tmp/mr-history/done
+
+# Hive configuration
+hive_version: 3.1.3
+hive_download_url: "https://archive.apache.org/dist/hive/hive-{{ hive_version }}/apache-hive-{{ hive_version }}-bin.tar.gz"
+hive_install_dir: /opt/hive
+hive_data_dir: /opt/hive/data
+hive_metastore_db_dir: /opt/hive/metastore_db
+hive_warehouse_dir: /user/hive/warehouse
+hive_tmp_dir: /tmp
+
+# Shared MySQL metastore and Hive HA (override password with Ansible Vault outside this lab).
+hive_mysql_host: 127.0.0.1
+hive_mysql_port: 6446
+hive_mysql_database: hive_metastore
+hive_mysql_user: hive
+hive_mysql_password: "{{ lookup('env', 'HIVE_MYSQL_PASSWORD') | default(undef(), true) }}"
+hive_metastore_port: 9083
+hive_server2_port: 10000
+hive_zookeeper_namespace: hiveserver2
+hive_log_dir: "/home/{{ hadoop_user }}/hive-logs"
+
+# MySQL InnoDB Cluster with a local Router on each Hive master.
+mysql_ha_cluster_name: hiveMetadata
+mysql_router_service: hive-mysqlrouter
+
+# HBase distributed cluster on the existing HDFS and ZooKeeper HA services.
+hbase_version: 2.6.7
+hbase_archive: hbase-2.6.7-hadoop3-bin.tar.gz
+hbase_install_dir: /opt/hbase
+hbase_release_dir: /opt/hbase-2.6.7-hadoop3
+hbase_rootdir: "hdfs://{{ nameservice_id }}/hbase"
+hbase_master_heap_mb: 512
+hbase_regionserver_heap_mb: 768
+hbase_master_rpc_port: 16000
+hbase_master_info_port: 16010
+hbase_regionserver_rpc_port: 16020
+hbase_regionserver_info_port: 16030
+hbase_znode_parent: /hbase

@@ -1,0 +1,121 @@
+---
+- name: Check for the HBase Hadoop 3 archive in the shared project folder
+  stat:
+    path: "/vagrant/downloads/{{ hbase_archive }}"
+  register: hbase_archive_file
+
+- name: Require the verified HBase archive
+  assert:
+    that: hbase_archive_file.stat.exists
+    fail_msg: "Download and verify downloads/{{ hbase_archive }} on the host first."
+
+- name: Extract HBase when this release is not installed yet
+  unarchive:
+    src: "/vagrant/downloads/{{ hbase_archive }}"
+    dest: /opt
+    remote_src: true
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    creates: "{{ hbase_release_dir }}/bin/hbase"
+
+- name: Point the stable HBase path at the selected release
+  file:
+    src: "{{ hbase_release_dir }}"
+    dest: "{{ hbase_install_dir }}"
+    state: link
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+
+- name: Align bundled Hadoop libraries with the installed Hadoop release
+  shell: |
+    set -eu
+    changed=0
+    for jar in {{ hbase_install_dir }}/lib/hadoop-*.jar; do
+      [ -e "$jar" ] || continue
+      name=$(basename "$jar")
+      case "$name" in
+        *-tests.jar|*-tests-*.jar)
+          rm -f "$jar"
+          changed=1
+          continue
+          ;;
+      esac
+      stem=$(printf '%s' "$name" | sed -E 's/-[0-9][^-]*(-tests)?\.jar$//')
+      replacement=$(find {{ hadoop_install_dir }}/share/hadoop -type f -name "${stem}-*.jar" ! -name '*-sources.jar' ! -name '*-tests.jar' | head -n 1)
+      if [ -n "$replacement" ]; then
+        if ! cmp -s "$jar" "$replacement"; then
+          cp -f "$replacement" "{{ hbase_install_dir }}/lib/$(basename "$replacement")"
+          rm -f "$jar"
+          changed=1
+        fi
+      else
+        rm -f "$jar"
+        changed=1
+      fi
+    done
+    exit "$changed"
+  args:
+    executable: /bin/bash
+  register: hbase_hadoop_lib_alignment
+  changed_when: hbase_hadoop_lib_alignment.rc == 1
+  failed_when: hbase_hadoop_lib_alignment.rc not in [0, 1]
+
+- name: Create HBase log directory
+  file:
+    path: "/home/{{ hadoop_user }}/hbase-logs"
+    state: directory
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0750'
+
+- name: Configure HBase JVM and external ZooKeeper
+  template:
+    src: hbase-env.sh.j2
+    dest: "{{ hbase_install_dir }}/conf/hbase-env.sh"
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0644'
+
+- name: Configure HBase distributed storage and ZooKeeper
+  template:
+    src: hbase-site.xml.j2
+    dest: "{{ hbase_install_dir }}/conf/hbase-site.xml"
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0644'
+
+- name: List HBase RegionServers
+  copy:
+    dest: "{{ hbase_install_dir }}/conf/regionservers"
+    content: "{{ groups['hbase_regionservers'] | join('\n') }}\n"
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0644'
+
+- name: List the backup HMaster
+  copy:
+    dest: "{{ hbase_install_dir }}/conf/backup-masters"
+    content: "{{ groups['hbase_masters'][1] }}\n"
+    owner: "{{ hadoop_user }}"
+    group: "{{ hadoop_group }}"
+    mode: '0644'
+
+- name: Install the HBase Master systemd unit
+  template:
+    src: hbase-master.service.j2
+    dest: /etc/systemd/system/hbase-master.service
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Install the HBase RegionServer systemd unit
+  template:
+    src: hbase-regionserver.service.j2
+    dest: /etc/systemd/system/hbase-regionserver.service
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Reload systemd unit definitions
+  systemd:
+    daemon_reload: true

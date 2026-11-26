@@ -1,0 +1,43 @@
+---
+- name: Start all MySQL members
+  hosts: mysql_nodes
+  become: yes
+  any_errors_fatal: true
+  tasks:
+    - name: Start MySQL
+      service:
+        name: mysql
+        state: started
+        enabled: yes
+    - name: Wait for member TCP endpoint
+      wait_for:
+        host: "{{ ansible_host }}"
+        port: 3306
+        timeout: 60
+
+- name: Safely recover or rejoin the database cluster
+  hosts: master1
+  become: yes
+  any_errors_fatal: true
+  tasks:
+    - name: Recover complete outage without forcing quorum, or rejoin offline members
+      command: mysqlsh --py --file /vagrant/scripts/mysql_ha_admin.py recover
+      args:
+        chdir: /vagrant
+      register: mysql_recovery
+      changed_when: "'Restoring' in mysql_recovery.stdout or 'Rejoining' in mysql_recovery.stdout"
+
+- name: Start Routers after database recovery
+  hosts: hive
+  become: yes
+  any_errors_fatal: true
+  tasks:
+    - name: Start local Router
+      service:
+        name: "{{ mysql_router_service }}"
+        state: started
+    - name: Wait for local read-write endpoint
+      wait_for:
+        host: "{{ hive_mysql_host }}"
+        port: "{{ hive_mysql_port }}"
+        timeout: 30

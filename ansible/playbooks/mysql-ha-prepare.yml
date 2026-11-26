@@ -1,0 +1,69 @@
+---
+- name: Install matching MySQL servers
+  hosts: mysql_nodes
+  become: yes
+  any_errors_fatal: true
+  tasks:
+    - name: Install MySQL server 8.0.46
+      apt:
+        name: mysql-server=8.0.46-0ubuntu0.22.04.4
+        state: present
+        update_cache: yes
+        cache_valid_time: 3600
+      tags: [packages]
+
+    - name: Persist Group Replication prerequisites
+      blockinfile:
+        path: /etc/mysql/mysql.conf.d/mysqld.cnf
+        backup: yes
+        marker: '# {mark} HIVE MYSQL HA'
+        block: |
+          [mysqld]
+          bind-address = {{ ansible_host }}
+          report_host = {{ ansible_host }}
+          server_id = {{ mysql_server_id }}
+          gtid_mode = ON
+          enforce_gtid_consistency = ON
+          log_bin = mysql-bin
+          binlog_format = ROW
+          log_replica_updates = ON
+          transaction_write_set_extraction = XXHASH64
+          binlog_transaction_dependency_tracking = WRITESET
+          innodb_buffer_pool_size = 128M
+          max_connections = 100
+          sql_generate_invisible_primary_key = ON
+      tags: [configuration]
+
+    - name: Restart configured MySQL
+      service:
+        name: mysql
+        state: restarted
+        enabled: yes
+      tags: [configuration]
+
+- name: Install MySQL Routers on Hive masters
+  hosts: hive
+  become: yes
+  tasks:
+    - name: Install Router matching MySQL servers
+      apt:
+        name: mysql-router=8.0.46-0ubuntu0.22.04.4
+        state: present
+      tags: [packages]
+
+- name: Install MySQL administration shell
+  hosts: master1
+  become: yes
+  tasks:
+    - name: Download verified MySQL Shell package
+      get_url:
+        url: https://dev.mysql.com/get/Downloads/MySQL-Shell/mysql-shell_8.0.46-1ubuntu22.04_amd64.deb
+        dest: /tmp/mysql-shell_8.0.46-1ubuntu22.04_amd64.deb
+        checksum: sha256:ccf4d83c594b2831142964de9daa7399480a7709f57179ec6fd412634f0803a5
+        mode: '0644'
+      tags: [packages]
+
+    - name: Install MySQL Shell 8.0.46
+      apt:
+        deb: /tmp/mysql-shell_8.0.46-1ubuntu22.04_amd64.deb
+      tags: [packages]

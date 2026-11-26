@@ -75,12 +75,6 @@
         executable: /bin/bash
       ignore_errors: yes
 
-    - name: Remove ZKFC format marker on master1
-      file:
-        path: "{{ hadoop_install_dir }}/hdfs/namenode/.zkfc-formatted"
-        state: absent
-      when: inventory_hostname == 'master1'
-
 - name: Stop JournalNodes
   hosts: journalnodes
   become: yes

@@ -1,0 +1,30 @@
+---
+- name: Stop HiveServer2 before its dependencies
+  hosts: hive
+  become: yes
+  any_errors_fatal: true
+  tasks:
+    - service:
+        name: hive-server2
+        state: stopped
+
+- name: Stop Metastores and Routers before MySQL
+  hosts: hive
+  become: yes
+  any_errors_fatal: true
+  tasks:
+    - service:
+        name: hive-metastore
+        state: stopped
+    - service:
+        name: "{{ mysql_router_service }}"
+        state: stopped
+
+- name: Stop all MySQL members after Hive
+  hosts: mysql_nodes
+  become: yes
+  any_errors_fatal: true
+  tasks:
+    - service:
+        name: mysql
+        state: stopped

@@ -1,0 +1,81 @@
+<?xml version='1.0' encoding='utf-8'?>
+<configuration>
+  <property>
+    <name>hive.metastore.warehouse.dir</name>
+    <value>{{ hive_warehouse_dir }}</value>
+    <description>Location of default database for the warehouse</description>
+  </property>
+  <property>
+    <name>javax.jdo.option.ConnectionURL</name>
+    <value>jdbc:mysql://{{ hive_mysql_host }}:{{ hive_mysql_port }}/{{ hive_mysql_database }}</value>
+  </property>
+  <property>
+    <name>javax.jdo.option.ConnectionDriverName</name>
+    <value>com.mysql.cj.jdbc.Driver</value>
+  </property>
+  <property>
+    <name>javax.jdo.option.ConnectionUserName</name>
+    <value>{{ hive_mysql_user | e }}</value>
+  </property>
+  <property>
+    <name>javax.jdo.option.ConnectionPassword</name>
+    <value>{{ hive_mysql_password | e }}</value>
+  </property>
+  <property>
+    <name>hive.server2.thrift.port</name>
+    <value>{{ hive_server2_port }}</value>
+  </property>
+  <property>
+    <name>hive.exec.scratchdir</name>
+    <value>/tmp/hive</value>
+    <description>Scratch space for Hive jobs</description>
+  </property>
+  <property>
+    <name>hive.querylog.location</name>
+    <value>/tmp/hive</value>
+    <description>Location of Hive query log</description>
+  </property>
+  <property>
+    <name>mapreduce.framework.name</name>
+    <value>yarn</value>
+    <description>Execution framework</description>
+  </property>
+  <property>
+    <name>hive.log.dir</name>
+    <value>/tmp/hive</value>
+    <description>Directory for Hive logs</description>
+  </property>
+  <property>
+    <name>hive.exec.mode.local.auto</name>
+    <value>false</value>
+    <description>Enable local mode for small jobs</description>
+  </property>
+  <property>
+    <name>hive.metastore.uris</name>
+    <value>thrift://{{ master1_ip }}:{{ hive_metastore_port }},thrift://{{ master2_ip }}:{{ hive_metastore_port }}</value>
+  </property>
+  <property>
+    <name>hive.metastore.schema.verification</name>
+    <value>true</value>
+  </property>
+  <property>
+    <name>datanucleus.schema.autoCreateAll</name>
+    <value>false</value>
+  </property>
+  <property>
+    <name>hive.server2.thrift.bind.host</name>
+    <value>{{ ansible_host }}</value>
+  </property>
+  <property>
+    <name>hive.server2.support.dynamic.service.discovery</name>
+    <value>true</value>
+  </property>
+  <property>
+    <name>hive.zookeeper.quorum</name>
+    <value>{{ zookeeper_quorum }}</value>
+  </property>
+  <property>
+    <name>hive.server2.zookeeper.namespace</name>
+    <value>{{ hive_zookeeper_namespace }}</value>
+  </property>
+</configuration>

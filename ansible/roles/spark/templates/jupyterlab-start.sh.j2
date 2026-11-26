@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+resolve_jupyter_bin() {
+  if [[ -n "${JUPYTERLAB_VENV_DIR:-}" && -x "${JUPYTERLAB_VENV_DIR}/bin/jupyter" ]]; then
+    printf '%s\n' "${JUPYTERLAB_VENV_DIR}/bin/jupyter"
+    return 0
+  fi
+
+  if command -v jupyter >/dev/null 2>&1; then
+    command -v jupyter
+    return 0
+  fi
+
+  local candidate
+  for candidate in \
+    "{{ jupyterlab_venv_dir }}/bin/jupyter" \
+    /home/hadoop/.venv/bin/jupyter \
+    /home/hadoop/venv/bin/jupyter \
+    /home/hadoop/.local/bin/jupyter \
+    /opt/venv/bin/jupyter \
+    /opt/jupyterlab-venv/bin/jupyter; do
+    if [[ -x "${candidate}" ]]; then
+      printf '%s\n' "${candidate}"
+      return 0
+    fi
+  done
+
+  local discovered
+  discovered=$(find /home /opt /vagrant -path '*/bin/jupyter' -type f 2>/dev/null | head -n 1 || true)
+  if [[ -n "${discovered}" && -x "${discovered}" ]]; then
+    printf '%s\n' "${discovered}"
+    return 0
+  fi
+
+  return 1
+}
+
+JUPYTER_BIN=$(resolve_jupyter_bin || true)
+if [[ -z "${JUPYTER_BIN}" ]]; then
+  echo "JupyterLab executable not found. Set JUPYTERLAB_VENV_DIR or install JupyterLab in a venv on master1."
+  exit 1
+fi
+
+PYTHON_BIN=$(dirname "${JUPYTER_BIN}")/python
+PY4J_ZIP=$(find "{{ spark_install_dir }}/python/lib" -name 'py4j-*.zip' | head -n 1)
+
+export SPARK_HOME={{ spark_install_dir }}
+export JAVA_HOME={{ java_home }}
+export HADOOP_HOME={{ hadoop_install_dir }}
+export HADOOP_CONF_DIR={{ hadoop_install_dir }}/etc/hadoop
+export YARN_CONF_DIR={{ hadoop_install_dir }}/etc/hadoop
+export SPARK_DIST_CLASSPATH=$({{ hadoop_install_dir }}/bin/hadoop classpath)
+export SPARK_LOCAL_IP={{ master1_ip }}
+export PYSPARK_PYTHON="${PYTHON_BIN}"
+export PYSPARK_DRIVER_PYTHON="${PYTHON_BIN}"
+export PYTHONPATH="{{ spark_install_dir }}/python:${PY4J_ZIP}:${PYTHONPATH:-}"
+
+exec "${JUPYTER_BIN}" lab \
+  --ip=0.0.0.0 \
+  --port={{ jupyterlab_port }} \
+  --no-browser \
+  --ServerApp.allow_remote_access=True \
+  --ServerApp.root_dir={{ jupyterlab_root_dir }}

@@ -1,0 +1,34 @@
+# Hive Log4j Configuration
+
+# Define some default values
+console=${sys:java.io.tmpdir}/${sys:user.name}/hive_console.log
+rootLogger=INFO, DRFA
+
+# Dump non-console log events to a file
+log4j.rootLogger=${rootLogger}
+
+# Logging to console is disabled by default
+log4j.logger.org.apache.hadoop=INFO
+log4j.logger.org.apache.zookeeper=INFO
+
+# Send messages to a file
+log4j.appender.DRFA=org.apache.log4j.DailyRollingFileAppender
+log4j.appender.DRFA.File=${sys:java.io.tmpdir}/${sys:user.name}/hive.log
+log4j.appender.DRFA.DatePattern=.yyyy-MM-dd
+log4j.appender.DRFA.layout=org.apache.log4j.PatternLayout
+log4j.appender.DRFA.layout.ConversionPattern=%d{ISO8601} %p %m %c %x%n
+
+# Send messages to a console
+log4j.appender.console=org.apache.log4j.ConsoleAppender
+log4j.appender.console.target=System.err
+log4j.appender.console.layout=org.apache.log4j.PatternLayout
+log4j.appender.console.layout.ConversionPattern=%d{ISO8601} %p %m %c %x%n
+
+# Hive Query Log
+log4j.logger.QueryLogger=ERROR, DRFA
+log4j.additivity.QueryLogger=false
+log4j.appender.DRFA.QueryLogger=org.apache.log4j.DailyRollingFileAppender
+log4j.appender.DRFA.QueryLogger.File=${sys:java.io.tmpdir}/${sys:user.name}/hivesql.log
+log4j.appender.DRFA.QueryLogger.DatePattern=.yyyy-MM-dd
+log4j.appender.DRFA.QueryLogger.layout=org.apache.log4j.PatternLayout
+log4j.appender.DRFA.QueryLogger.layout.ConversionPattern=%d{ISO8601} %m%n

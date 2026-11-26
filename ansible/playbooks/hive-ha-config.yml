@@ -1,0 +1,61 @@
+---
+- name: Persist Hive HA configuration and supervised services
+  hosts: hive
+  become: yes
+  any_errors_fatal: true
+  tasks:
+    - name: Write Hive configuration using local Router
+      template:
+        src: ../roles/hive/templates/hive-site.xml.j2
+        dest: "{{ hive_install_dir }}/conf/hive-site.xml"
+        owner: "{{ hadoop_user }}"
+        group: "{{ hadoop_group }}"
+        mode: '0640'
+        backup: yes
+      no_log: true
+    - name: Create Hive log directory
+      file:
+        path: "{{ hive_log_dir }}"
+        state: directory
+        owner: "{{ hadoop_user }}"
+        group: "{{ hadoop_group }}"
+        mode: '0750'
+    - name: Install Hive service units
+      copy:
+        dest: "/etc/systemd/system/{{ item.unit }}.service"
+        mode: '0644'
+        content: |
+          [Unit]
+          Description={{ item.description }}
+          After=network-online.target hive-mysqlrouter.service{{ ' hive-metastore.service' if item.unit == 'hive-server2' else '' }}
+          Wants=network-online.target hive-mysqlrouter.service{{ ' hive-metastore.service' if item.unit == 'hive-server2' else '' }}
+
+          [Service]
+          Type=simple
+          User={{ hadoop_user }}
+          Group={{ hadoop_group }}
+          WorkingDirectory=/home/{{ hadoop_user }}
+          Environment=JAVA_HOME={{ java_home }}
+          Environment=HADOOP_HOME={{ hadoop_install_dir }}
+          Environment=HADOOP_CONF_DIR={{ hadoop_install_dir }}/etc/hadoop
+          Environment=HIVE_HOME={{ hive_install_dir }}
+          Environment=PATH={{ hive_install_dir }}/bin:{{ hadoop_install_dir }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          ExecStart={{ hive_install_dir }}/bin/{{ item.command }}
+          Restart=on-failure
+          RestartSec=5
+          TimeoutStopSec=60
+          LimitNOFILE=65536
+          StandardOutput=append:{{ hive_log_dir }}/{{ item.log }}.log
+          StandardError=append:{{ hive_log_dir }}/{{ item.log }}.log
+
+          [Install]
+          WantedBy=multi-user.target
+      loop:
+        - {unit: hive-metastore, description: Hive Metastore, command: 'hive --service metastore', log: metastore}
+        - {unit: hive-server2, description: HiveServer2, command: hiveserver2, log: hiveserver2}
+    - name: Enable Hive units without starting before database checks
+      systemd:
+        name: "{{ item }}"
+        daemon_reload: yes
+        enabled: yes
+      loop: [hive-metastore, hive-server2]

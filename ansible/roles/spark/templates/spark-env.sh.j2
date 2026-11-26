@@ -5,6 +5,15 @@ export JAVA_HOME={{ java_home }}
 export HADOOP_HOME={{ hadoop_install_dir }}
 export HADOOP_CONF_DIR={{ hadoop_install_dir }}/etc/hadoop
 export YARN_CONF_DIR={{ hadoop_install_dir }}/etc/hadoop
+{% if inventory_hostname == 'master1' %}
+export SPARK_LOCAL_IP={{ master1_ip }}
+{% elif inventory_hostname == 'master2' %}
+export SPARK_LOCAL_IP={{ master2_ip }}
+{% elif inventory_hostname == 'datanode1' %}
+export SPARK_LOCAL_IP={{ datanode1_ip }}
+{% else %}
+export SPARK_LOCAL_IP={{ datanode2_ip }}
+{% endif %}
 export SPARK_DIST_CLASSPATH=$({{ hadoop_install_dir }}/bin/hadoop classpath)
 export SPARK_LOG_DIR={{ spark_install_dir }}/logs
 export SPARK_WORKER_DIR={{ spark_install_dir }}/work

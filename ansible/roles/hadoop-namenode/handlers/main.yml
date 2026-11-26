@@ -1,0 +1,10 @@
+---
+- name: Refresh NameNode proxy users
+  become_user: "{{ hadoop_user }}"
+  shell: |
+    if jps | grep -qE '^[0-9]+ NameNode$'; then
+      {{ hadoop_install_dir }}/bin/hdfs dfsadmin -fs hdfs://{{ ansible_host }}:{{ dfs_namenode_rpc_port }} -refreshSuperUserGroupsConfiguration
+    fi
+  args:
+    executable: /bin/bash
+    chdir: "/home/{{ hadoop_user }}"

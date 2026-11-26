@@ -1,0 +1,74 @@
+---
+- name: Install and configure HBase on the cluster nodes
+  hosts: hbase_cluster
+  become: yes
+  roles:
+    - hbase
+
+- name: Start the primary HMaster first
+  hosts: master1
+  become: yes
+  tasks:
+    - name: Start HBase Master on master1
+      systemd:
+        name: hbase-master
+        state: started
+        enabled: true
+      register: hbase_master1
+
+    - name: Wait for HMaster RPC on master1
+      wait_for:
+        host: 192.168.56.10
+        port: "{{ hbase_master_rpc_port }}"
+        timeout: 120
+
+- name: Start the backup-capable HMaster
+  hosts: master2
+  become: yes
+  tasks:
+    - name: Start HBase Master on master2
+      systemd:
+        name: hbase-master
+        state: started
+        enabled: true
+
+    - name: Wait for HMaster RPC on master2
+      wait_for:
+        host: 192.168.56.11
+        port: "{{ hbase_master_rpc_port }}"
+        timeout: 120
+
+- name: Start HBase RegionServers on the DataNodes
+  hosts: hbase_regionservers
+  become: yes
+  tasks:
+    - name: Start RegionServer
+      systemd:
+        name: hbase-regionserver
+        state: started
+        enabled: true
+
+    - name: Wait for RegionServer RPC
+      wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ hbase_regionserver_rpc_port }}"
+        timeout: 180
+
+- name: Verify HBase cluster status
+  hosts: master1
+  become: yes
+  become_user: "{{ hadoop_user }}"
+  tasks:
+    - name: Read HBase cluster status
+      shell: "printf \"status 'simple'\\n\" | {{ hbase_install_dir }}/bin/hbase shell -n"
+      args:
+        executable: /bin/bash
+      register: hbase_status
+      changed_when: false
+      retries: 12
+      delay: 5
+      until: hbase_status.rc == 0 and 'active master' in hbase_status.stdout
+
+    - name: Display HBase status
+      debug:
+        var: hbase_status.stdout_lines
